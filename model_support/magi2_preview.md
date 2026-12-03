@@ -93,6 +93,23 @@ on each exclusive A100 GPU. Supply two distinctly timed clips as
 `models/benchmark/first.wav` and `second.wav`. Evaluate visible timing changes
 between the matched-seed runs.
 
+### Experimental FLF2VA
+
+`--task flf2va` applies the two frame references and the fixed audio tokens in
+one Preview denoising trajectory. The release provides no joint adherence
+evaluation. Mirai's Preview output is video only.
+
+```bash
+python scripts/infer.py --config configs/magi2_preview/inference_flf2va_nf4.toml \
+  --input-image first.png --input-last-image last.png --input-audio rhythm.wav \
+  --prompt "A drummer moves between these poses while playing." --out outputs/performance.mp4
+```
+
+Run `configs/magi2_preview/benchmark_flf2va_a100.toml` with `inference/bench.py`
+on each exclusive A100 GPU. It includes a reference run, an audio swap with
+endpoints held fixed, and an endpoint swap with audio held fixed. Use the same
+image and audio fixture paths as in the FLF2V and A2V matrices.
+
 Orientation for the values the configuration surface refers to. They come from
 [`magi2_preview.json`](../mirai/vendors/magi2_preview/configs/magi2_preview.json),
 which is the default `model.params.family_params.config_path`.

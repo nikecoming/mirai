@@ -19,6 +19,7 @@ from torch.nn.utils import parametrize
 from mirai.core.inference.cfg_schedule import CfgSchedule
 from mirai.core.inference.conditioning import (
     AUDIO_TO_VIDEO,
+    FIRST_LAST_FRAME_AUDIO_TO_VIDEO,
     FIRST_LAST_FRAME_TO_VIDEO,
     IMAGE_TO_VIDEO,
     TEXT_TO_VIDEO,
@@ -918,25 +919,26 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
     def prepare_inference_conditioning(
         self, request: InferenceConditioningRequest, *, device: str, generator: torch.Generator,
     ) -> PreparedInferenceConditioning:
-        if request.task == AUDIO_TO_VIDEO:
-            prepared = PreparedInferenceConditioning.unconditioned(request)
-            prepared.forward_media["audio_condition"] = self._prepare_audio_condition(request, device)
-            return prepared
-        if request.task not in {IMAGE_TO_VIDEO, FIRST_LAST_FRAME_TO_VIDEO}:
+        image_tasks = {IMAGE_TO_VIDEO, FIRST_LAST_FRAME_TO_VIDEO, FIRST_LAST_FRAME_AUDIO_TO_VIDEO}
+        audio_tasks = {AUDIO_TO_VIDEO, FIRST_LAST_FRAME_AUDIO_TO_VIDEO}
+        if request.task not in image_tasks | audio_tasks:
             return super().prepare_inference_conditioning(request, device=device, generator=generator)
         prepared = PreparedInferenceConditioning.unconditioned(request)
-        if request.input_audio is not None:
+        if request.task == IMAGE_TO_VIDEO and request.input_audio is not None:
             raise ValueError("MAGI-2 image_to_video accepts one reference image without external audio.")
-        images = [request.input_image]
-        if request.task == FIRST_LAST_FRAME_TO_VIDEO:
-            images.append(request.input_last_image)
-        prepared.prompt_media = encode_image_references(
-            images,
-            vae_path=self._asset_root() / "vae" / "Wan2.2_VAE.pth",
-            mode=self.runtime_config.evaluation_config.ref_image_type,
-            long_edge=max(request.height, request.width),
-            device=device,
-        )
+        if request.task in image_tasks:
+            images = [request.input_image]
+            if request.task != IMAGE_TO_VIDEO:
+                images.append(request.input_last_image)
+            prepared.prompt_media = encode_image_references(
+                images,
+                vae_path=self._asset_root() / "vae" / "Wan2.2_VAE.pth",
+                mode=self.runtime_config.evaluation_config.ref_image_type,
+                long_edge=max(request.height, request.width),
+                device=device,
+            )
+        if request.task in audio_tasks:
+            prepared.forward_media["audio_condition"] = self._prepare_audio_condition(request, device)
         return prepared
 
     def encode_conditioned_prompt_pair(
@@ -977,10 +979,10 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
         if not isinstance(request.input_audio, (str, Path)):
             raise TypeError("MAGI-2 audio conditioning requires a local audio path.")
         if self.options.audio_tokens != -1:
-            raise ValueError("MAGI-2 A2V requires model.params.family_params.audio_tokens = -1.")
+            raise ValueError("MAGI-2 audio conditioning requires model.params.family_params.audio_tokens = -1.")
         proxy = self.runtime_config.evaluation_config.data_proxy_config
         if proxy.audio_latent_fps != 25 or proxy.time_channel_dim <= 0:
-            raise ValueError("MAGI-2 A2V requires the released 25 Hz per-token audio clock.")
+            raise ValueError("MAGI-2 audio conditioning requires the released 25 Hz per-token audio clock.")
         return encode_audio_condition(
             Path(request.input_audio).expanduser(),
             vae_path=self._asset_root() / "stable-audio-open-1.0",
@@ -2089,12 +2091,15 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
     ) -> torch.Tensor | None:
         if request.task == TEXT_TO_VIDEO:
             return None
-        if request.task == AUDIO_TO_VIDEO:
-            return self.sample_native_preview(audio_condition=prepared.forward_media["audio_condition"], **sampling)
         references = prepared.prompt_media
-        if not isinstance(references, Magi2ImageReferences) or references.figure_embeddings is None:
+        if request.task != AUDIO_TO_VIDEO and (
+            not isinstance(references, Magi2ImageReferences) or references.figure_embeddings is None
+        ):
             raise ValueError("MAGI-2 image conditioning requires encoded images and figure embeddings.")
-        return self.sample_native_preview(image_references=references, **sampling)
+        audio = prepared.forward_media.get("audio_condition")
+        if request.task in {AUDIO_TO_VIDEO, FIRST_LAST_FRAME_AUDIO_TO_VIDEO} and audio is None:
+            raise ValueError("MAGI-2 audio conditioning requires encoded audio tokens.")
+        return self.sample_native_preview(image_references=references, audio_condition=audio, **sampling)
 
     @torch.inference_mode()
     def sample_native_preview(
@@ -2735,7 +2740,10 @@ class Magi2PreviewModelFamilyProvider(ModelFamilyProvider):
             # projection is a valid MAGI-2 latent.
             native_cache_encoding=True,
             config_defaults_name="magi2_preview",
-            inference_tasks=(TEXT_TO_VIDEO, IMAGE_TO_VIDEO, FIRST_LAST_FRAME_TO_VIDEO, AUDIO_TO_VIDEO),
+            inference_tasks=(
+                TEXT_TO_VIDEO, IMAGE_TO_VIDEO, FIRST_LAST_FRAME_TO_VIDEO,
+                AUDIO_TO_VIDEO, FIRST_LAST_FRAME_AUDIO_TO_VIDEO,
+            ),
             inference_prompt_rewriters=("magi2_structured",),
             dataset_caption_formats=("raw",),
             pipeline_type=Magi2PreviewPipeline,

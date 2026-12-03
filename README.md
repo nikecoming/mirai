@@ -231,6 +231,7 @@ configuration and compatibility rules are documented in
 - **MAGI-2 first-frame image conditioning** — Uses the released Preview reference-image path.
 - **MAGI-2 experimental FLF2V** — Prompts the Preview checkpoint with two ordered image references.
 - **MAGI-2 experimental A2V** — Feeds encoded external audio to the Preview transformer.
+- **MAGI-2 experimental FLF2VA** — Combines ordered frame references and external audio in the Preview transformer.
 - **Conditioned inference** — Provider-owned T2I, text-plus-image-to-video, and
   video-to-video inputs share one conditioning contract. TI2V keeps its
   first-frame latent fixed throughout denoising; V2V truncates the solver

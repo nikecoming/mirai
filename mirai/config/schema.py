@@ -887,12 +887,13 @@ class TrainingConfig:
         inference_input_audio = str(raw_input_audio).strip()
         if inference_input_audio and inference_task not in {
             "audio_to_video",
+            "first_last_frame_audio_to_video",
             "image_to_video",
             "video_to_video",
         }:
             raise ConfigError(
                 "inference.input_audio is supported only for audio_to_video, "
-                "image_to_video, or video_to_video."
+                "first_last_frame_audio_to_video, image_to_video, or video_to_video."
             )
         denoising_strength = float(
             inference_table.get("denoising_strength", 1.0)

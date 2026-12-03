@@ -163,3 +163,39 @@ def test_magi2_flf2v_requires_both_endpoints():
         InferenceConditioningRequest(task="flf2v", input_image="first.png").validate()
     with pytest.raises(ValueError, match="input_last_image requires"):
         InferenceConditioningRequest(task="i2v", input_image="first.png", input_last_image="last.png").validate()
+
+
+def test_magi2_flf2va_packs_both_endpoints_and_frozen_audio(native_pipeline, monkeypatch):
+    from mirai.core.models.magi2_preview import audio_conditioning
+    from mirai.vendors.magi2_preview.model.magi2_preview import Modality
+
+    pipeline, calls, packed, prompts = native_pipeline
+    pipeline.options.audio_tokens = -1
+
+    def audio_encoder(path, *, vae_path, token_count, device):
+        calls.append("audio")
+        return torch.full((1, token_count, 64), 2.0, device=device)
+
+    monkeypatch.setattr(audio_conditioning, "encode_audio_condition", audio_encoder)
+    request = InferenceConditioningRequest(
+        task="flf2va", input_image=Image.new("RGB", (64, 32), "black"),
+        input_last_image=Image.new("RGB", (16, 64), "red"), input_audio="audio.wav",
+        frame_count=57, height=32, width=64,
+    )
+    sample(pipeline, request, cfg_mode="batched", compute_device=torch.device("cpu"))
+    assert calls == ["vae", "vae", "audio", "text", "offload"]
+    assert "The last frame refers to <Figure 2>" in prompts[0]
+    for tokens, _, modalities, times in packed:
+        audio = modalities == Modality.AUDIO
+        assert (tokens[:, :48] == 0.5).all(dim=1).sum().item() == 16
+        assert (tokens[:, :48] == 0.75).all(dim=1).sum().item() == 8
+        assert audio.sum().item() == 114
+        assert (tokens[audio, :64] == 2).all()
+        torch.testing.assert_close(times[audio], times[modalities == Modality.TEXT][0].expand_as(times[audio]))
+
+
+def test_magi2_flf2va_requires_audio_and_two_endpoints():
+    with pytest.raises(ValueError, match="requires input_audio"):
+        InferenceConditioningRequest(task="flf2va", input_image="first.png", input_last_image="last.png").validate()
+    with pytest.raises(ValueError, match="requires input_image and input_last_image"):
+        InferenceConditioningRequest(task="flf2va", input_image="first.png", input_audio="audio.wav").validate()

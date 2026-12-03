@@ -1,0 +1,47 @@
+warmup_runs = 0
+runs_per_seed = 1
+
+[[arm]]
+name = "reference"
+config = "inference_flf2va_nf4.toml"
+input_image = "../../models/benchmark/first.png"
+input_last_image = "../../models/benchmark/last.png"
+input_audio = "../../models/benchmark/first.wav"
+prompt = "A drummer moves between these poses while playing."
+seeds = [42, 43]
+steps = 100
+cfg_scale = 5.0
+frames = 57
+height = 256
+width = 448
+scheduler = "unipc"
+
+[[arm]]
+name = "audio-swap"
+config = "inference_flf2va_nf4.toml"
+input_image = "../../models/benchmark/first.png"
+input_last_image = "../../models/benchmark/last.png"
+input_audio = "../../models/benchmark/second.wav"
+prompt = "A drummer moves between these poses while playing."
+seeds = [42, 43]
+steps = 100
+cfg_scale = 5.0
+frames = 57
+height = 256
+width = 448
+scheduler = "unipc"
+
+[[arm]]
+name = "endpoints-swap"
+config = "inference_flf2va_nf4.toml"
+input_image = "../../models/benchmark/last.png"
+input_last_image = "../../models/benchmark/first.png"
+input_audio = "../../models/benchmark/first.wav"
+prompt = "A drummer moves between these poses while playing."
+seeds = [42, 43]
+steps = 100
+cfg_scale = 5.0
+frames = 57
+height = 256
+width = 448
+scheduler = "unipc"

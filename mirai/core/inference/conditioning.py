@@ -10,6 +10,7 @@ TEXT_TO_VIDEO = "text_to_video"
 TEXT_TO_IMAGE = "text_to_image"
 IMAGE_TO_VIDEO = "image_to_video"
 FIRST_LAST_FRAME_TO_VIDEO = "first_last_frame_to_video"
+FIRST_LAST_FRAME_AUDIO_TO_VIDEO = "first_last_frame_audio_to_video"
 VIDEO_TO_VIDEO = "video_to_video"
 AUDIO_TO_VIDEO = "audio_to_video"
 
@@ -24,6 +25,8 @@ INFERENCE_TASK_ALIASES = {
     IMAGE_TO_VIDEO: IMAGE_TO_VIDEO,
     "flf2v": FIRST_LAST_FRAME_TO_VIDEO,
     FIRST_LAST_FRAME_TO_VIDEO: FIRST_LAST_FRAME_TO_VIDEO,
+    "flf2va": FIRST_LAST_FRAME_AUDIO_TO_VIDEO,
+    FIRST_LAST_FRAME_AUDIO_TO_VIDEO: FIRST_LAST_FRAME_AUDIO_TO_VIDEO,
     "v2v": VIDEO_TO_VIDEO,
     VIDEO_TO_VIDEO: VIDEO_TO_VIDEO,
     "a2v": AUDIO_TO_VIDEO,
@@ -34,6 +37,7 @@ INFERENCE_TASKS = (
     TEXT_TO_IMAGE,
     IMAGE_TO_VIDEO,
     FIRST_LAST_FRAME_TO_VIDEO,
+    FIRST_LAST_FRAME_AUDIO_TO_VIDEO,
     VIDEO_TO_VIDEO,
     AUDIO_TO_VIDEO,
 )
@@ -85,8 +89,9 @@ class InferenceConditioningRequest:
         has_last_image = self.input_last_image is not None and (
             not isinstance(self.input_last_image, str) or bool(self.input_last_image.strip())
         )
-        if task != FIRST_LAST_FRAME_TO_VIDEO and has_last_image:
-            raise ValueError("input_last_image requires the first_last_frame_to_video task.")
+        endpoint_tasks = {FIRST_LAST_FRAME_TO_VIDEO, FIRST_LAST_FRAME_AUDIO_TO_VIDEO}
+        if task not in endpoint_tasks and has_last_image:
+            raise ValueError("input_last_image requires the flf2v or flf2va task.")
         if task == TEXT_TO_IMAGE:
             if int(self.frame_count) != 1:
                 raise ValueError("text_to_image requires frame_count=1.")
@@ -97,12 +102,15 @@ class InferenceConditioningRequest:
                 raise ValueError(
                     "image_to_video requires input_image and does not accept input_video."
                 )
-        elif task == FIRST_LAST_FRAME_TO_VIDEO:
-            if not has_image or not has_last_image or has_video or has_audio:
+        elif task in endpoint_tasks:
+            if not has_image or not has_last_image or has_video:
                 raise ValueError(
-                    "first_last_frame_to_video requires input_image and input_last_image "
-                    "without input_video or input_audio."
+                    f"{task} requires input_image and input_last_image without input_video."
                 )
+            if task == FIRST_LAST_FRAME_AUDIO_TO_VIDEO and not has_audio:
+                raise ValueError(f"{task} requires input_audio.")
+            if task == FIRST_LAST_FRAME_TO_VIDEO and has_audio:
+                raise ValueError(f"{task} does not accept input_audio. Use flf2va for audio conditioning.")
         elif task == VIDEO_TO_VIDEO:
             if not has_video or has_image:
                 raise ValueError(
@@ -209,6 +217,7 @@ def blend_source_with_noise(source: Any, noise: Any, sigma: Any) -> Any:
 
 __all__ = [
     "AUDIO_TO_VIDEO",
+    "FIRST_LAST_FRAME_AUDIO_TO_VIDEO",
     "FIRST_LAST_FRAME_TO_VIDEO",
     "IMAGE_TO_VIDEO",
     "INFERENCE_TASKS",

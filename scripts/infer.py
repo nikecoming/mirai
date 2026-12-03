@@ -77,14 +77,14 @@ def parse_args() -> argparse.Namespace:
         "--task",
         choices=["t2v", "t2i", "ti2v", "i2v", "v2v", "a2v", "text_to_video",
                  "text_to_image", "image_to_video", "video_to_video", "audio_to_video",
-                 "flf2v", "first_last_frame_to_video"],
+                 "flf2v", "first_last_frame_to_video", "flf2va", "first_last_frame_audio_to_video"],
         default="",
         help="Generation task override (default: inference.task).",
     )
-    p.add_argument("--input-image", default="", help="First-frame condition image for TI2V or FLF2V.")
-    p.add_argument("--input-last-image", default="", help="Last-frame condition image for FLF2V.")
+    p.add_argument("--input-image", default="", help="First-frame condition image for TI2V, FLF2V, or FLF2VA.")
+    p.add_argument("--input-last-image", default="", help="Last-frame condition image for FLF2V or FLF2VA.")
     p.add_argument("--input-video", default="", help="Source video for V2V.")
-    p.add_argument("--input-audio", default="", help="Condition audio for A2V, I2V, or V2V.")
+    p.add_argument("--input-audio", default="", help="Condition audio for A2V, FLF2VA, I2V, or V2V.")
     p.add_argument(
         "--denoising-strength",
         type=float,
