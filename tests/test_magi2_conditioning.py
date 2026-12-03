@@ -30,6 +30,24 @@ def test_magi2_structured_and_plain_reference_prompts():
     assert references.augment_prompt("A stream").startswith("A stream\nreference_layer:")
 
 
+def test_magi2_wan_encoder_constructs_on_the_requested_device(monkeypatch):
+    from mirai.vendors.magi2_preview.model import vae2_2
+
+    class ReferenceVae:
+        def __init__(self, *, vae_pth, device):
+            assert vae_pth == "snapshot.pth"
+            assert device == "cpu"
+            self.vae = torch.nn.Linear(1, 1)
+
+        def to(self, dtype):
+            self.vae.to(dtype)
+            return self
+
+    monkeypatch.setattr(vae2_2, "Wan2_2_VAE", ReferenceVae)
+    vae = vae2_2.get_vae2_2("snapshot.pth", device="cpu", weight_dtype=torch.float32)
+    assert next(vae.vae.parameters()).device.type == "cpu"
+
+
 @pytest.fixture
 def native_pipeline(tmp_path, monkeypatch):
     from mirai.vendors.magi2_preview.common.magi2_config import DataProxyConfig, EvaluationConfig
