@@ -326,6 +326,8 @@ def _run_infer_subprocess(
         cmd += ["--task", str(arm["task"])]
     if arm.get("input_image"):
         cmd += ["--input-image", _resolve_path(str(arm["input_image"]), base_dir)]
+    if arm.get("input_audio"):
+        cmd += ["--input-audio", _resolve_path(str(arm["input_audio"]), base_dir)]
 
     t0 = time.perf_counter()
     proc = subprocess.run(

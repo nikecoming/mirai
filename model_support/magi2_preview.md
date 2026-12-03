@@ -18,6 +18,31 @@ routed expert stack does reduce it — see
 
 ## Architecture
 
+### Experimental A2V
+
+The released MAGI-2 transformer exposes a joint audio-token stream. `--task a2v`
+uses the released Stable Audio Open encoder and feeds its posterior means into
+that stream at timestep zero in both CFG branches. The video continues through
+the native Flow-UniPC schedule. Audio adherence and lip sync are unvalidated.
+This mode writes a video-only MP4, consistent with native MAGI-2 Preview output
+in Mirai. The optional refiner takes the resulting video and prompt embeddings.
+
+```bash
+python scripts/infer.py --config configs/magi2_preview/inference_a2v_nf4.toml \
+  --input-audio rhythm.wav --prompt "A drummer plays a steady rhythm." \
+  --frames 57 --height 256 --width 448 --out outputs/drummer.mp4
+```
+
+Use FFmpeg and the released `stable-audio-open-1.0` directory. Inputs are decoded
+as stereo, capped to the requested duration, and padded with silence when short.
+The codec clock uses 2,048 samples per 25 Hz model token. The NF4 example also
+uses `accelerate` for device-mapped text encoder loading.
+
+Run `configs/magi2_preview/benchmark_a2v_a100.toml` with `inference/bench.py`
+on each exclusive A100 GPU. Supply two distinctly timed clips as
+`models/benchmark/first.wav` and `second.wav`. Evaluate visible timing changes
+between the matched-seed runs.
+
 Orientation for the values the configuration surface refers to. They come from
 [`magi2_preview.json`](../mirai/vendors/magi2_preview/configs/magi2_preview.json),
 which is the default `model.params.family_params.config_path`.

@@ -69,7 +69,7 @@ class SamplerInput:
     ref_audio_feat: torch.Tensor  # B, L, C
     ref_video_feat: Optional[torch.Tensor]  # B, C, 1, H, W
     video_scheduler: "FlowUniPCMultistepScheduler"
-    audio_scheduler: "FlowUniPCMultistepScheduler"
+    audio_scheduler: "Optional[FlowUniPCMultistepScheduler]"
     cfg_config: CFGConfig
     ref_image_feat: Optional[torch.Tensor] = None  # B, M, C, 1, H, W
     ref_image_feat_len: Optional[torch.Tensor] = None  # B, M, 2 holding (H, W)

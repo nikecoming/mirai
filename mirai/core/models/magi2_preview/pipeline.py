@@ -17,6 +17,12 @@ from torch import nn
 from torch.nn.utils import parametrize
 
 from mirai.core.inference.cfg_schedule import CfgSchedule
+from mirai.core.inference.conditioning import (
+    AUDIO_TO_VIDEO,
+    TEXT_TO_VIDEO,
+    InferenceConditioningRequest,
+    PreparedInferenceConditioning,
+)
 from mirai.core.inference.diffusion_cache import DiffusionPredictionCache
 
 from mirai.core.models.base import (
@@ -912,6 +918,36 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
                 self._text_encoder = None
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
+
+    supports_staged_media_conditioning = True
+
+    def prepare_inference_conditioning(
+        self, request: InferenceConditioningRequest, *, device: str, generator: torch.Generator,
+    ) -> PreparedInferenceConditioning:
+        if request.task != AUDIO_TO_VIDEO:
+            return super().prepare_inference_conditioning(request, device=device, generator=generator)
+        prepared = PreparedInferenceConditioning.unconditioned(request)
+        prepared.forward_media["audio_condition"] = self._prepare_audio_condition(request, device)
+        return prepared
+
+    def _prepare_audio_condition(
+        self, request: InferenceConditioningRequest, device: str,
+    ) -> torch.Tensor:
+        from mirai.core.models.magi2_preview.audio_conditioning import encode_audio_condition
+
+        if not isinstance(request.input_audio, (str, Path)):
+            raise TypeError("MAGI-2 audio conditioning requires a local audio path.")
+        if self.options.audio_tokens != -1:
+            raise ValueError("MAGI-2 A2V requires model.params.family_params.audio_tokens = -1.")
+        proxy = self.runtime_config.evaluation_config.data_proxy_config
+        if proxy.audio_latent_fps != 25 or proxy.time_channel_dim <= 0:
+            raise ValueError("MAGI-2 A2V requires the released 25 Hz per-token audio clock.")
+        return encode_audio_condition(
+            Path(request.input_audio).expanduser(),
+            vae_path=self._asset_root() / "stable-audio-open-1.0",
+            token_count=request.frame_count,
+            device=device,
+        )
 
     def set_text_encoder_weight_quantization(self, mode: str) -> None:
         key = str(mode).strip().lower()
@@ -2008,6 +2044,15 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
         self._last_diagnostics = state.collect()
 
     @torch.inference_mode()
+    def sample_native_conditioned_media(
+        self, *, request: InferenceConditioningRequest, prepared: PreparedInferenceConditioning,
+        **sampling: Any,
+    ) -> torch.Tensor | None:
+        if request.task == TEXT_TO_VIDEO:
+            return None
+        return self.sample_native_preview(audio_condition=prepared.forward_media["audio_condition"], **sampling)
+
+    @torch.inference_mode()
     def sample_native_preview(
         self,
         *,
@@ -2021,6 +2066,7 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
         cfg_mode: str = MAGI2_NATIVE_CFG_MODE,
         cfg_schedule: CfgSchedule | None = None,
         diffusion_cache: DiffusionPredictionCache | None = None,
+        audio_condition: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Run the shipping joint video/audio Flow-UniPC sampler.
 
@@ -2057,20 +2103,21 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
         device = noise.device
         latent = noise.unsqueeze(0)
         audio_tokens = resolve_magi2_audio_tokens(int(self.options.audio_tokens), int(noise.shape[1]))
-        audio_latent = torch.randn(
-            1,
-            audio_tokens,
-            64,
-            device=device,
-            dtype=torch.float32,
-            generator=generator,
-        )
+        if audio_condition is None:
+            audio_latent = torch.randn(
+                1, audio_tokens, 64, device=device, dtype=torch.float32, generator=generator,
+            )
+        else:
+            if audio_condition.shape != (1, audio_tokens, 64):
+                raise ValueError("MAGI-2 conditioning audio must match the Preview token timeline.")
+            audio_latent = audio_condition.to(device=device, dtype=torch.float32)
         self._refiner_generator_state = generator.get_state().detach().cpu().clone()
         video_scheduler = FlowUniPCMultistepScheduler()
-        audio_scheduler = FlowUniPCMultistepScheduler()
+        audio_scheduler = FlowUniPCMultistepScheduler() if audio_condition is None else None
         shift = float(self.runtime_config.evaluation_config.shift)
         video_scheduler.set_timesteps(int(denoise_steps), device=device, shift=shift)
-        audio_scheduler.set_timesteps(int(denoise_steps), device=device, shift=shift)
+        if audio_scheduler is not None:
+            audio_scheduler.set_timesteps(int(denoise_steps), device=device, shift=shift)
         evaluation = self.runtime_config.evaluation_config
         cfg = CFGConfig(
             use_cfg_trick=bool(evaluation.use_cfg_trick),
@@ -2118,7 +2165,7 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
         sampled_video, _sampled_audio = sampler.sample(
             SamplerInput(
                 video_t_list=video_scheduler.timesteps,
-                audio_t_list=audio_scheduler.timesteps,
+                audio_t_list=audio_scheduler.timesteps if audio_scheduler is not None else [],
                 latent=latent,
                 audio_latent=audio_latent,
                 txt_feat=context,
@@ -2335,11 +2382,8 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
                 "MAGI-2 refinement must be validated before it runs; "
                 "validate_refinement_request() resolves the release profile."
             )
-        # MAGI-2 declares text_to_video only, so a conditioned request never
-        # reaches this stage; the parameter exists to satisfy the shared
-        # contract. ``dtype`` is discarded for the same reason: the vendored
-        # refiner fixes its own dtype policy, so the stage has no compute dtype
-        # a caller may select.
+        # External audio conditions the base stage. The released video refiner
+        # uses the resulting video latent and the prompt pair.
         _ = request, conditioning, dtype
         return run_refine(
             pipeline=self,
@@ -2641,7 +2685,7 @@ class Magi2PreviewModelFamilyProvider(ModelFamilyProvider):
             # projection is a valid MAGI-2 latent.
             native_cache_encoding=True,
             config_defaults_name="magi2_preview",
-            inference_tasks=("text_to_video",),
+            inference_tasks=(TEXT_TO_VIDEO, AUDIO_TO_VIDEO),
             inference_prompt_rewriters=("magi2_structured",),
             dataset_caption_formats=("raw",),
             pipeline_type=Magi2PreviewPipeline,

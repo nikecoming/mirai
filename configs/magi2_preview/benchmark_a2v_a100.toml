@@ -1,0 +1,28 @@
+warmup_runs = 0
+runs_per_seed = 1
+
+[[arm]]
+name = "first-audio"
+config = "inference_a2v_nf4.toml"
+input_audio = "../../models/benchmark/first.wav"
+prompt = "A drummer plays a steady rhythm."
+seeds = [42, 43]
+steps = 100
+cfg_scale = 5.0
+frames = 57
+height = 256
+width = 448
+scheduler = "unipc"
+
+[[arm]]
+name = "second-audio"
+config = "inference_a2v_nf4.toml"
+input_audio = "../../models/benchmark/second.wav"
+prompt = "A drummer plays a steady rhythm."
+seeds = [42, 43]
+steps = 100
+cfg_scale = 5.0
+frames = 57
+height = 256
+width = 448
+scheduler = "unipc"
