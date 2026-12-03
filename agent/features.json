@@ -3046,6 +3046,39 @@
       "promotion_evidence": ""
     },
     {
+      "name": "magi2_audio_conditioning",
+      "kind": "inference",
+      "owner": "mirai/core/models/magi2_preview/audio_conditioning.py",
+      "check": "inference",
+      "invariants": [
+        "owner",
+        "config",
+        "default_path",
+        "native_execution",
+        "documentation"
+      ],
+      "symbols": [
+        "encode_audio_condition"
+      ],
+      "config_keys": [
+        "inference.task"
+      ],
+      "disabled_config": {
+        "inference.task": "text_to_video"
+      },
+      "contract_paths": [
+        "tests/test_magi2_audio_conditioning.py"
+      ],
+      "default_off": true,
+      "stateful": false,
+      "optimized": false,
+      "reference_path": "",
+      "readme_claim": "MAGI-2 experimental A2V",
+      "readme_claims": [],
+      "provenance": "https://github.com/SandAI-org/MAGI-2-preview",
+      "promotion_evidence": ""
+    },
+    {
       "name": "magi2_audio_token_ablation",
       "kind": "tooling",
       "owner": "mirai/core/models/magi2_preview/audio_ab.py",

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from safetensors.torch import load_file
+from safetensors import safe_open
 from scipy.signal import resample
 
 os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
@@ -52,9 +52,9 @@ def adaptive_volume_scaling(
 class SAAudioFeatureExtractor:
     """Stable Audio Open VAE for encoding/decoding audio latents."""
 
-    def __init__(self, model_path: str):
+    def __init__(self, model_path: str, *, device: str | None = None):
 
-        self.device = (
+        self.device = device or (
             f"cuda:{torch.cuda.current_device()}"
             if torch.cuda.is_available()
             else "cpu"
@@ -97,13 +97,12 @@ class SAAudioFeatureExtractor:
         if not weights_path.exists():
             raise FileNotFoundError(f"Weight file does not exist: {weights_path}")
 
-        full_state_dict = load_file(weights_path, device=self.device)
-
-        vae_state_dict = {}
-        for key, value in full_state_dict.items():
-            if key.startswith("pretransform.model."):
-                vae_key = key[len("pretransform.model."):]
-                vae_state_dict[vae_key] = value
+        prefix = "pretransform.model."
+        with safe_open(str(weights_path), framework="pt", device="cpu") as weights:
+            vae_state_dict = {
+                key[len(prefix):]: weights.get_tensor(key)
+                for key in weights.keys() if key.startswith(prefix)
+            }
 
         vae_model.load_state_dict(vae_state_dict)
         vae_model.to(self.device).eval()
@@ -116,9 +115,13 @@ class SAAudioFeatureExtractor:
         with torch.no_grad():
             return self.vae_model.decode(latents)
 
-    def encode(self, waveform):
+    def encode(self, waveform, *, posterior_mean: bool = False):
         with torch.no_grad():
-            latents = self.vae_model.encode(waveform)
+            if posterior_mean:
+                stats = self.vae_model.encode(waveform, skip_bottleneck=True)
+                latents = stats.chunk(2, dim=1)[0]
+            else:
+                latents = self.vae_model.encode(waveform)
         return (latents - self.rescale_mean) / self.rescale_std
 
 

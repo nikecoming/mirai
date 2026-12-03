@@ -87,12 +87,18 @@ class Magi2PreviewSampler:
                 t=t,
                 cfg_config=sampler_input.cfg_config,
             )
+            # Clean audio is shared by both CFG branches and the video clock
+            # continues to follow the original diffusion schedule.
+            if sampler_input.audio_scheduler is None:
+                model_input.per_token_audio_t.zero_()
             prediction_step = getattr(self, "prediction_step", None)
             if prediction_step is None:
                 model_pred = self.forward(model_input)
                 conditional_only = False
             else:
                 model_pred, conditional_only = prediction_step(index, model_input)
+            if sampler_input.audio_scheduler is None:
+                model_pred = (model_pred[0], model_pred[1][:, :0])
 
             latent, audio_latent, v_cfg_video, v_cfg_audio = self.step(
                 model_pred,
@@ -420,7 +426,7 @@ class Magi2PreviewSampler:
         video_txt_guidance_scale: torch.Tensor,
         audio_txt_guidance_scale: torch.Tensor,
         video_scheduler: "FlowUniPCMultistepScheduler",
-        audio_scheduler: "FlowUniPCMultistepScheduler",
+        audio_scheduler: "Optional[FlowUniPCMultistepScheduler]",
         t: torch.Tensor,
         cfg_config: Optional[CFGConfig] = None,
         *,
@@ -439,7 +445,7 @@ class Magi2PreviewSampler:
             )
         if cfg_video is not None:
             latent = video_scheduler.step(cfg_video, t, latent, return_dict=False)[0]
-        if cfg_audio is not None:
+        if cfg_audio is not None and audio_scheduler is not None:
             audio_latent = audio_scheduler.step(
                 cfg_audio, t, audio_latent, return_dict=False
             )[0]
