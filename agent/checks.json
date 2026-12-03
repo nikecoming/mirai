@@ -102,7 +102,7 @@
     {"path": "mirai/vendors/magi2_preview/", "checks": ["model_family", "static"]},
     {"path": "mirai/vendors/qwen3_moe_fused/", "checks": ["moe_routing", "static"]},
     {"path": "tests/test_magi2_preview_contract.py", "checks": ["agent_validation", "compressed_weights", "model_family", "static"]},
-    {"path": "tests/test_magi2_audio_conditioning.py", "checks": ["inference", "model_family", "static"]},
+    {"path": "tests/test_magi2_audio_conditioning.py", "checks": ["agent_validation", "inference", "static"]},
     {"path": "tests/test_magi2_attention_training.py", "checks": ["agent_validation", "model_family", "static"]},
     {"path": "tests/test_magi2_nf4_experts.py", "checks": ["agent_validation", "compressed_weights", "model_family", "static"]},
     {"path": "tests/test_grouped_mm_chunking.py", "checks": ["agent_validation", "model_family", "moe_routing", "static"]},
