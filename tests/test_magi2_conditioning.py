@@ -48,6 +48,37 @@ def test_magi2_wan_encoder_constructs_on_the_requested_device(monkeypatch):
     assert next(vae.vae.parameters()).device.type == "cpu"
 
 
+def test_magi2_reference_encoder_runs_eager_without_changing_other_vae_instances(monkeypatch):
+    from functools import wraps
+
+    from mirai.vendors.magi2_preview.model import vae2_2
+
+    def compiled(function):
+        @wraps(function)
+        def forward(*args, **kwargs):
+            raise RuntimeError("Compiled forward must not run for a reference image.")
+
+        return forward
+
+    class Encoder(torch.nn.Module):
+        @compiled
+        def forward(self, value):
+            return value + 1
+
+    class ReferenceVae:
+        def __init__(self, **_):
+            self.vae = torch.nn.Sequential(Encoder())
+
+        def to(self, dtype):
+            return self
+
+    monkeypatch.setattr(vae2_2, "Wan2_2_VAE", ReferenceVae)
+    eager = vae2_2.get_vae2_2("snapshot.pth", device="cpu", eager=True)
+    assert eager.vae(torch.zeros(1)).item() == 1
+    with pytest.raises(RuntimeError, match="Compiled forward"):
+        vae2_2.get_vae2_2("snapshot.pth", device="cpu").vae(torch.zeros(1))
+
+
 @pytest.fixture
 def native_pipeline(tmp_path, monkeypatch):
     from mirai.vendors.magi2_preview.common.magi2_config import DataProxyConfig, EvaluationConfig

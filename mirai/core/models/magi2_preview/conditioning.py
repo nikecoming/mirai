@@ -73,7 +73,8 @@ def encode_image_references(
             raise TypeError("MAGI-2 image conditioning requires an image path or PIL image.")
     if not vae_path.is_file():
         raise FileNotFoundError(f"MAGI-2 reference image encoder is missing at {vae_path}.")
-    vae = get_vae2_2(str(vae_path), device=device, weight_dtype=torch.float32)
+    # Torch 2.8 Dynamo can fail to guard the causal encoder's mutable frame cache.
+    vae = get_vae2_2(str(vae_path), device=device, weight_dtype=torch.float32, eager=True)
     latents = [vae.encode(frame.to(device))[0] for frame in frames]
     del vae
     sizes = torch.tensor([[latent.shape[-2:] for latent in latents]], dtype=torch.long)
