@@ -68,7 +68,9 @@ def native_pipeline(tmp_path, monkeypatch):
 
     pipeline.transformer = Denoiser()
     pipeline._text_encoder = SimpleNamespace(
-        get_target_token_indices=lambda prompt, label: [1, 2] if label in prompt else [],
+        get_target_token_indices=lambda prompt, label: (
+            ([0] if label == "<Figure 2>" else [1, 2]) if label in prompt else []
+        ),
     )
     pipeline.load_text_encoder = lambda **_: calls.append("text")
     pipeline.offload_text_encoder = lambda: calls.append("offload")
@@ -79,7 +81,8 @@ def native_pipeline(tmp_path, monkeypatch):
 
     def encode_pixels(pixels):
         calls.append("vae")
-        return torch.full((1, 48, 1, pixels.shape[-2] // 16, pixels.shape[-1] // 16), 0.5)
+        color = 0.75 if float(pixels[0, 0, 0, 0, 0]) > 0 else 0.5
+        return torch.full((1, 48, 1, pixels.shape[-2] // 16, pixels.shape[-1] // 16), color)
 
     pipeline.encode_prompt = encode_prompt
     monkeypatch.setattr(vae2_2, "get_vae2_2", lambda *_, **__: SimpleNamespace(encode=encode_pixels))
@@ -137,3 +140,26 @@ def test_magi2_i2v_rejects_audio_before_encoding(native_pipeline):
     with pytest.raises(ValueError, match="without external audio"):
         pipeline.prepare_inference_conditioning(request.validate(), device="cpu", generator=torch.Generator())
     assert calls == []
+
+
+def test_magi2_flf2v_packs_both_image_grids_and_figure_embeddings(native_pipeline):
+    pipeline, _, packed, prompts = native_pipeline
+    request = InferenceConditioningRequest(
+        task="flf2v", input_image=Image.new("RGB", (64, 32), "black"),
+        input_last_image=Image.new("RGB", (16, 64), "red"), frame_count=57, height=32, width=64,
+    )
+    sample(pipeline, request, cfg_mode="paired", compute_device=torch.device("cpu"))
+    assert "The last frame refers to <Figure 2>" in prompts[0]
+    for tokens, *_ in packed:
+        first_patches = (tokens[:, :48] == 0.5).all(dim=1)
+        last_patches = (tokens[:, :48] == 0.75).all(dim=1)
+        assert first_patches.sum().item() == 8
+        assert last_patches.sum().item() == 4
+        assert first_patches.nonzero()[0] < last_patches.nonzero()[0]
+
+
+def test_magi2_flf2v_requires_both_endpoints():
+    with pytest.raises(ValueError, match="requires input_image and input_last_image"):
+        InferenceConditioningRequest(task="flf2v", input_image="first.png").validate()
+    with pytest.raises(ValueError, match="input_last_image requires"):
+        InferenceConditioningRequest(task="i2v", input_image="first.png", input_last_image="last.png").validate()

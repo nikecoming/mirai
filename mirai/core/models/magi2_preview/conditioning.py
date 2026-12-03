@@ -23,6 +23,8 @@ class Magi2ImageReferences:
 
     def augment_prompt(self, prompt: str) -> str:
         hints = ["The first frame refers to <Figure 1>"]
+        if self.features.shape[1] == 2:
+            hints.append("The last frame refers to <Figure 2>")
         try:
             structured = json.loads(prompt)
         except json.JSONDecodeError:
@@ -76,7 +78,16 @@ def encode_image_references(
     vae = get_vae2_2(str(vae_path), device=device, weight_dtype=torch.float32)
     latents = [vae.encode(frame.to(device))[0] for frame in frames]
     del vae
-    sizes = torch.tensor([[latent.shape[-2:] for latent in latents]], dtype=torch.long)
     if any(latent.shape[:2] != (48, 1) for latent in latents):
         raise ValueError("MAGI-2 image encoder must return [48, 1, H, W] per image.")
-    return Magi2ImageReferences(torch.stack(latents).unsqueeze(0), sizes.to(device))
+    sizes = [latent.shape[-2:] for latent in latents]
+    max_h = max(size[0] for size in sizes)
+    max_w = max(size[1] for size in sizes)
+    padded = [
+        latent if (height, width) == (max_h, max_w)
+        else torch.nn.functional.pad(latent, (0, max_w - width, 0, max_h - height))
+        for latent, (height, width) in zip(latents, sizes, strict=True)
+    ]
+    return Magi2ImageReferences(
+        torch.stack(padded).unsqueeze(0), torch.tensor([sizes], dtype=torch.long, device=device),
+    )

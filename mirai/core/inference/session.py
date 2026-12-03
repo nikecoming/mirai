@@ -692,6 +692,7 @@ class InferenceSession:
         input_image: Any | None = None,
         input_video: Any | None = None,
         input_audio: Any | None = None,
+        input_last_image: Any | None = None,
         denoising_strength: float | None = None,
     ) -> dict:
         """Run one denoise + decode and return the ``scripts/infer.py`` payload.
@@ -894,6 +895,7 @@ class InferenceSession:
                 conditioning = InferenceConditioningRequest(
                     task=task_key,
                     input_image=input_image,
+                    input_last_image=input_last_image,
                     input_video=input_video,
                     input_audio=(
                         input_audio

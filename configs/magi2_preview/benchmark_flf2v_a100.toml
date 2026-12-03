@@ -1,0 +1,30 @@
+warmup_runs = 0
+runs_per_seed = 1
+
+[[arm]]
+name = "first-to-last"
+config = "inference_flf2v_nf4.toml"
+input_image = "../../models/benchmark/first.png"
+input_last_image = "../../models/benchmark/last.png"
+prompt = "The red paper boat crosses the pond."
+seeds = [42, 43]
+steps = 100
+cfg_scale = 5.0
+frames = 57
+height = 256
+width = 448
+scheduler = "unipc"
+
+[[arm]]
+name = "last-to-first"
+config = "inference_flf2v_nf4.toml"
+input_image = "../../models/benchmark/last.png"
+input_last_image = "../../models/benchmark/first.png"
+prompt = "The red paper boat crosses the pond."
+seeds = [42, 43]
+steps = 100
+cfg_scale = 5.0
+frames = 57
+height = 256
+width = 448
+scheduler = "unipc"

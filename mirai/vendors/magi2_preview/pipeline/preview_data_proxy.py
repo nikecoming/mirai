@@ -639,10 +639,13 @@ class Magi2DataProxy:
             ref_image_special_tokens_i: list[torch.Tensor] = []
             for k in range(num_ref_image):
                 # img2tokens works on a batch, so the single image is given a
-                # batch axis and then squeezed back out.
-                feat = self.img2tokens(ref_image_data[i, k].unsqueeze(0)).squeeze(0)
+                # batch axis. Crop each padded reference to its own grid before
+                # unfolding so mixed aspect ratios keep their token order.
+                ref_h, ref_w = _len_to_list(ref_image_feat_len[i, k])
+                image = ref_image_data[i, k, ..., :ref_h * self.patch_size, :ref_w * self.patch_size]
+                feat = self.img2tokens(image.unsqueeze(0)).squeeze(0)
                 ref_image_feats_i.append(feat)
-                ref_image_feat_lens_i.append(_len_to_list(ref_image_feat_len[i, k]))
+                ref_image_feat_lens_i.append([ref_h, ref_w])
                 ref_image_special_tokens_i.append(
                     ref_image_special_token_embedding[i, k]
                     .to(device=ref_device, dtype=ref_dtype)

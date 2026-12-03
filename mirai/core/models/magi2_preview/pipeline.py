@@ -18,6 +18,7 @@ from torch.nn.utils import parametrize
 
 from mirai.core.inference.cfg_schedule import CfgSchedule
 from mirai.core.inference.conditioning import (
+    FIRST_LAST_FRAME_TO_VIDEO,
     IMAGE_TO_VIDEO,
     TEXT_TO_VIDEO,
     InferenceConditioningRequest,
@@ -916,13 +917,16 @@ class Magi2PreviewPipeline(nn.Module, NativeVideoPipeline):
     def prepare_inference_conditioning(
         self, request: InferenceConditioningRequest, *, device: str, generator: torch.Generator,
     ) -> PreparedInferenceConditioning:
-        if request.task != IMAGE_TO_VIDEO:
+        if request.task not in {IMAGE_TO_VIDEO, FIRST_LAST_FRAME_TO_VIDEO}:
             return super().prepare_inference_conditioning(request, device=device, generator=generator)
         prepared = PreparedInferenceConditioning.unconditioned(request)
         if request.input_audio is not None:
             raise ValueError("MAGI-2 image_to_video accepts one reference image without external audio.")
+        images = [request.input_image]
+        if request.task == FIRST_LAST_FRAME_TO_VIDEO:
+            images.append(request.input_last_image)
         prepared.prompt_media = encode_image_references(
-            [request.input_image],
+            images,
             vae_path=self._asset_root() / "vae" / "Wan2.2_VAE.pth",
             mode=self.runtime_config.evaluation_config.ref_image_type,
             long_edge=max(request.height, request.width),
@@ -2703,7 +2707,7 @@ class Magi2PreviewModelFamilyProvider(ModelFamilyProvider):
             # projection is a valid MAGI-2 latent.
             native_cache_encoding=True,
             config_defaults_name="magi2_preview",
-            inference_tasks=(TEXT_TO_VIDEO, IMAGE_TO_VIDEO),
+            inference_tasks=(TEXT_TO_VIDEO, IMAGE_TO_VIDEO, FIRST_LAST_FRAME_TO_VIDEO),
             inference_prompt_rewriters=("magi2_structured",),
             dataset_caption_formats=("raw",),
             pipeline_type=Magi2PreviewPipeline,

@@ -9,6 +9,7 @@ from typing import Any
 TEXT_TO_VIDEO = "text_to_video"
 TEXT_TO_IMAGE = "text_to_image"
 IMAGE_TO_VIDEO = "image_to_video"
+FIRST_LAST_FRAME_TO_VIDEO = "first_last_frame_to_video"
 VIDEO_TO_VIDEO = "video_to_video"
 AUDIO_TO_VIDEO = "audio_to_video"
 
@@ -21,6 +22,8 @@ INFERENCE_TASK_ALIASES = {
     "i2v": IMAGE_TO_VIDEO,
     "text_image_to_video": IMAGE_TO_VIDEO,
     IMAGE_TO_VIDEO: IMAGE_TO_VIDEO,
+    "flf2v": FIRST_LAST_FRAME_TO_VIDEO,
+    FIRST_LAST_FRAME_TO_VIDEO: FIRST_LAST_FRAME_TO_VIDEO,
     "v2v": VIDEO_TO_VIDEO,
     VIDEO_TO_VIDEO: VIDEO_TO_VIDEO,
     "a2v": AUDIO_TO_VIDEO,
@@ -30,6 +33,7 @@ INFERENCE_TASKS = (
     TEXT_TO_VIDEO,
     TEXT_TO_IMAGE,
     IMAGE_TO_VIDEO,
+    FIRST_LAST_FRAME_TO_VIDEO,
     VIDEO_TO_VIDEO,
     AUDIO_TO_VIDEO,
 )
@@ -58,6 +62,7 @@ class InferenceConditioningRequest:
     frame_count: int = 17
     height: int = 480
     width: int = 832
+    input_last_image: Any | None = None
 
     def validate(self) -> "InferenceConditioningRequest":
         task = normalize_inference_task(self.task)
@@ -77,6 +82,11 @@ class InferenceConditioningRequest:
         has_audio = self.input_audio is not None and (
             not isinstance(self.input_audio, str) or bool(self.input_audio.strip())
         )
+        has_last_image = self.input_last_image is not None and (
+            not isinstance(self.input_last_image, str) or bool(self.input_last_image.strip())
+        )
+        if task != FIRST_LAST_FRAME_TO_VIDEO and has_last_image:
+            raise ValueError("input_last_image requires the first_last_frame_to_video task.")
         if task == TEXT_TO_IMAGE:
             if int(self.frame_count) != 1:
                 raise ValueError("text_to_image requires frame_count=1.")
@@ -86,6 +96,12 @@ class InferenceConditioningRequest:
             if not has_image or has_video:
                 raise ValueError(
                     "image_to_video requires input_image and does not accept input_video."
+                )
+        elif task == FIRST_LAST_FRAME_TO_VIDEO:
+            if not has_image or not has_last_image or has_video or has_audio:
+                raise ValueError(
+                    "first_last_frame_to_video requires input_image and input_last_image "
+                    "without input_video or input_audio."
                 )
         elif task == VIDEO_TO_VIDEO:
             if not has_video or has_image:
@@ -193,6 +209,7 @@ def blend_source_with_noise(source: Any, noise: Any, sigma: Any) -> Any:
 
 __all__ = [
     "AUDIO_TO_VIDEO",
+    "FIRST_LAST_FRAME_TO_VIDEO",
     "IMAGE_TO_VIDEO",
     "INFERENCE_TASKS",
     "InferenceConditioningRequest",

@@ -52,6 +52,23 @@ allocation and reservation, and peak host RSS. CPU contracts cover reference
 packing and sampling. The A100 matrix requires the released weights and an
 exclusive GPU to produce hardware and adherence evidence.
 
+### Experimental FLF2V
+
+`--task flf2v` binds two image references to first- and last-frame instructions
+in the prompt. The checkpoints expose multiple figure references and generate
+both endpoints. Endpoint fidelity and interpolation quality are unvalidated.
+
+```bash
+python scripts/infer.py --config configs/magi2_preview/inference_flf2v_nf4.toml \
+  --input-image first.png --input-last-image last.png \
+  --prompt "The red paper boat crosses the pond." --out outputs/crossing.mp4
+```
+
+Run `configs/magi2_preview/benchmark_flf2v_a100.toml` with `inference/bench.py`
+on each A100 variant. Supply `models/benchmark/first.png` and `last.png` with
+distinct scenes. Compare the control and endpoint-swapped runs for both frame
+adherence and motion continuity.
+
 Orientation for the values the configuration surface refers to. They come from
 [`magi2_preview.json`](../mirai/vendors/magi2_preview/configs/magi2_preview.json),
 which is the default `model.params.family_params.config_path`.
