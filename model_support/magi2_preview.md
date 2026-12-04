@@ -42,7 +42,7 @@ frame at `models/benchmark/first.png`, and run on one exclusive GPU. The matrix
 uses identical seeds and geometry across T2V and I2V.
 
 ```bash
-python inference/bench.py --matrix configs/magi2_preview/benchmark_i2v_a100.toml \
+python inference/bench.py --matrix inference/magi2_preview/benchmark_i2v_a100.toml \
   --out outputs/bench/a100-40gb
 ```
 
