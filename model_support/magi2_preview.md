@@ -691,7 +691,7 @@ python scripts/train.py \
 
 Inference uses the same native denoiser and the same block-residency path as
 training, so the preview transformer runs on one GPU with host-resident block
-streaming. The declared inference task is `text_to_video`.
+streaming. The provider supports `text_to_video` and `image_to_video`.
 
 MAGI-2 declares its released preview profile through
 `ModelFamilyProvider.generation_defaults()`: 896x512, 249 frames, 100 Flow-UniPC
